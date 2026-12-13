@@ -27,14 +27,15 @@
   </div>
 
   <!-- 引入 Supabase 的 JS 库 -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="vendor/supabase.min.js"></script>
+  <script src="supabase-client.js"></script>
 
   <script>
-    const SUPABASE_URL = 'https://ehuarcyhoczfrtfkshkc.supabase.co'; 
-    const SUPABASE_KEY = 'sb_publishable_51oZG6OnBjFvsonkWHMNHw_MCspzAlK';
-
-    // ⚠️ 这里改名叫 supabaseClient 避免冲突
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let supabaseClient = null;
+    async function getClient() {
+      supabaseClient = supabaseClient || await window.getGreySupabase();
+      return supabaseClient;
+    }
 
     const input = document.getElementById('msgInput');
     const btn = document.getElementById('submitBtn');
@@ -42,7 +43,8 @@
 
     // 从数据库读取数据
     async function loadData() {
-      const { data, error } = await supabaseClient
+      const client = await getClient();
+      const { data, error } = await client
         .from('test_messages')
         .select('*')
         .order('id', { ascending: false });
@@ -71,7 +73,8 @@
       btn.textContent = '发送中……';
 
       // 插入数据
-      const { error } = await supabaseClient
+      const client = await getClient();
+      const { error } = await client
         .from('test_messages')
         .insert([{ content: text }]);
 

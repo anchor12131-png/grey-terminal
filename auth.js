@@ -86,6 +86,14 @@
     }));
   }
 
+  function networkErrorMessage(error, action) {
+    const message = error && error.message ? error.message : String(error || '');
+    if (/failed to fetch|networkerror|load failed|fetch failed/i.test(message)) {
+      return action + '失败：无法连接认证服务。请检查移动数据/Wi-Fi、关闭广告拦截器或 VPN 后重试。';
+    }
+    return action + '失败：' + message;
+  }
+
   function getIdentity() {
     return currentIdentity;
   }
@@ -454,19 +462,33 @@
 
     setBusy(form, true);
     try {
-      const sb = await getSupabase();
+      let sb = await getSupabase();
       const email = await usernameToEmail(username);
-      const { data, error } = await sb.auth.signUp({
+      let { data, error } = await sb.auth.signUp({
         email: email,
         password: password,
         options: { data: { username: username } }
       });
+      if (error && /failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '') &&
+          typeof window.useGreySupabaseDirect === 'function') {
+        const directClient = window.useGreySupabaseDirect();
+        if (directClient) {
+          sb = directClient;
+          const retry = await directClient.auth.signUp({
+            email: email,
+            password: password,
+            options: { data: { username: username } }
+          });
+          data = retry.data;
+          error = retry.error;
+        }
+      }
       if (error) {
         console.error('[GreyAuth] Supabase signUp failed:', error);
         if (/already|exists|registered|duplicate/i.test(error.message || '')) {
           throw new Error('该账号名已被占用，请更换一个用户名。');
         }
-        throw new Error('注册失败：' + error.message);
+        throw new Error(networkErrorMessage(error, '注册'));
       }
       const user = data && data.user;
       if (!user) throw new Error('注册失败：Supabase 未返回用户。');
@@ -514,7 +536,7 @@
 
     setBusy(form, true);
     try {
-      const sb = await getSupabase();
+      let sb = await getSupabase();
       const emails = [
         await usernameToEmail(username),
         await previousUsernameToEmail(username),
@@ -523,13 +545,29 @@
       let data = null;
       let error = null;
       for (const email of emails) {
-        const result = await sb.auth.signInWithPassword({ email: email, password: password });
+        let result = await sb.auth.signInWithPassword({ email: email, password: password });
         data = result.data;
         error = result.error;
         if (!error) break;
+        if (/failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '')) {
+          if (typeof window.useGreySupabaseDirect === 'function') {
+            const directClient = window.useGreySupabaseDirect();
+            if (directClient) {
+              sb = directClient;
+              result = await directClient.auth.signInWithPassword({ email: email, password: password });
+              data = result.data;
+              error = result.error;
+              if (!error) break;
+            }
+          }
+          break;
+        }
       }
       if (error) {
         console.error('[GreyAuth] Supabase signInWithPassword failed:', error);
+        if (/failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '')) {
+          throw new Error(networkErrorMessage(error, '登录'));
+        }
         throw new Error('账号或密码错误：' + error.message);
       }
       if (!data || !data.user) throw new Error('登录失败：Supabase 未返回用户。');
@@ -570,8 +608,17 @@
 
   async function onLogout() {
     try {
-      const sb = await getSupabase();
-      const { error } = await sb.auth.signOut();
+      let sb = await getSupabase();
+      let { error } = await sb.auth.signOut();
+      if (error && /failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '') &&
+          typeof window.useGreySupabaseDirect === 'function') {
+        const directClient = window.useGreySupabaseDirect();
+        if (directClient) {
+          sb = directClient;
+          const retry = await directClient.auth.signOut();
+          error = retry.error;
+        }
+      }
       if (error) throw new Error('退出失败：' + error.message);
       await refreshIdentity(null);
       renderMeta();

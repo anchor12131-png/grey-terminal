@@ -61,14 +61,13 @@
       <div id="draftList"></div>
     </section>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="vendor/supabase.min.js"></script>
   <script src="supabase-client.js"></script>
   <script src="auth.js"></script>
   <script>
     (function () {
       'use strict';
       const $ = id => document.getElementById(id);
-      const client = window.GreySupabase;
 
       function setMessage(element, text, isError) {
         element.textContent = text || '';
@@ -101,6 +100,7 @@
       async function refreshDrafts() {
         const message = $('listMessage');
         try {
+          const client = await window.getGreySupabase();
           const user = await window.GreyAuth.getAuthenticatedUser();
           if (!user) {
             showDrafts([]);
@@ -139,6 +139,7 @@
           }
         }
         try {
+          const client = await window.getGreySupabase();
           const user = await window.GreyAuth.getAuthenticatedUser();
           if (!user) throw new Error('请先登录。');
           const { error } = await client.from('characters').insert([{
